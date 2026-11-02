@@ -1,20 +1,4 @@
-"""
-This contains the raw functions that work with numpy arrays.
-For the batch processing pipeline to work, all functions
-relevant to the processing, need to obey the <Pipeline-Contract>
-Pipeline Contract:
-- input
-    -> image:
-        The image stack data as np.ndarray.
-        Can also be a binary image.
-        This is stored in napari "image" or "labels" layer.data.
-    -> kwargs:
-        Any function-specific kwargs.
-        E.g. "size" for median filter, "sigma" for gauss filter etc.
-- output
-    ->  The return value should be a single numpy array of same shape and dtype as input array.
-        So if the input image is from a "labels" layer (binary) it should output that format.
-"""
+"""## Processing functions"""
 
 from __future__ import annotations
 
@@ -25,7 +9,7 @@ from typing import Literal
 import numpy as np
 
 # local imports
-from ..shared_utility import THRESHOLD_METHODS
+from .._shared_utility import THRESHOLD_METHODS
 from ._function_helpers import (
     _calc_bv_map,
     _calc_height_map,
@@ -43,7 +27,7 @@ from ._function_helpers import (
     _threshold_values,
     _untilt,
 )
-from .registry import register, store_roi_metadata
+from ._registry import register, store_roi_metadata
 
 
 @register(output="image", after=store_roi_metadata)
@@ -51,11 +35,28 @@ def define_roi(
     image: np.ndarray,
     roi_corner_points: list[tuple[int, int]] | np.ndarray,
 ) -> np.ndarray:
-    """Define a 3D ROI from four corners in the top-down (xy) view.
+    """Create a 3D region of interest (ROI) in an OCT image.
 
-    Points are (b_scan, lateral) pairs in voxel indices, defining a
-    quadrilateral that is extruded through all axial depths.
-    Voxels inside the ROI keep their original values; all outside are set to zero.
+    The four corner points outline a 4-point polygon in the top-down view of the
+    image. The ROI extends through the full axial depth, so it selects the same
+    area in every depth slice. Image values inside the ROI are preserved; values
+    outside it are set to zero. This can be used to focus later analysis on a
+    selected part of the image.
+
+    Args:
+        image (np.ndarray): A 3D OCT image with axes ordered as B-scans, axial depth, and
+            lateral position.
+        roi_corner_points (list[tuple[int, int]] | np.ndarray): Exactly four ``(b_scan, lateral)`` voxel-index pairs
+            that define the ROI boundary. List the corners in order around the
+            4-point polygon. A list of pairs or a NumPy array is accepted.
+
+    Returns:
+        np.ndarray: A new image with the same shape and data type as ``image``. Values
+        inside the ROI match the input image; all other values are zero.
+
+    Raises:
+        ValueError: If ``roi_corner_points`` does not contain exactly four
+            coordinate pairs.
     """
 
     mask3d = _roi_to_volume(roi_corner_points, shape=image.shape)
@@ -67,6 +68,28 @@ def define_roi(
 
 @register(output="image")
 def median_filter(image: np.ndarray, kernel_size: int = 1) -> np.ndarray:
+    """Applies a Median filter to an image.
+
+    A Median filter works by replacing each pixel value with the median
+    value of the neighboring pixels defined by the kernel size. This has the
+    effect of smoothing the image while preserving edges, since the replacement-value
+    is dependent on the local pixel intensity values.
+    The median filter is applied to each B-scan (2D slice) of the
+    OCT image independently.
+
+    Args:
+        image (np.ndarray): An OCT image.
+        kernel_size (int, optional): The size of the kernel for median filtering.
+            The kernel_size must be odd, since a single center pixel is required.
+            A kernel size of 1 means no filtering is applied. Larger kernel sizes will
+            result in more smoothing of the image, which can help reduce noise but
+            may also blur fine details.
+            Defaults to 1.
+
+    Returns:
+        np.ndarray: The median-filtered image data.
+    """
+
     import cv2
 
     _is_uint8(image)
@@ -79,6 +102,26 @@ def median_filter(image: np.ndarray, kernel_size: int = 1) -> np.ndarray:
 
 @register(output="image")
 def gaussian_filter(image: np.ndarray, sigma: float = 0.0) -> np.ndarray:
+    """Apply a Gaussian filter to an image.
+
+    A Gaussian filter works by convolving the image with a Gaussian kernel
+    (normal distribution curve). This has the effect of smoothing the image
+    independent of local pixel intensity values.
+    The Gaussian filter is applied to each B-scan (2D slice) of the
+    OCT image independently.
+
+    Args:
+        image (np.ndarray): An OCT image.
+        sigma (float, optional): The standard deviation for the Gaussian kernel.
+            The standard deviation controls the amount of smoothing applied to the
+            image data. A sigma of 0 means no smoothing is applied.
+            A larger sigma results in more smoothing.
+            Defaults to 0.0.
+
+    Returns:
+        np.ndarray: The Gaussian-filtered image data.
+    """
+
     import cv2
 
     _is_uint8(image)
@@ -93,6 +136,24 @@ def gaussian_filter(image: np.ndarray, sigma: float = 0.0) -> np.ndarray:
 
 @register(output="image")
 def sobel_filter(image: np.ndarray) -> np.ndarray:
+    """Apply a Sobel filter to an image.
+
+    The Sobel filter is used to detect edges inthe image, which can be
+    useful for identifying boundaries between different structures in
+    the OCT image. It works by calculating the gradient (first derivative)
+    of the image intensity data, highlighting areas where the intensity changes
+    rapidly. It is applied only in the axial direction (vertical), based on the
+    assumption that the most relevant edges in OCT images are oriented horizontally.
+    The sobel filter is applied to each B-scan (2D slice) of the
+    OCT image independently.
+
+    Args:
+        image (np.ndarray): An OCT image.
+
+    Returns:
+        np.ndarray: The sobel-filtered image data.
+    """
+
     import cv2
 
     _is_uint8(image)
@@ -116,6 +177,29 @@ def locate_surface(
     axial_offset: int = 0,
     color_id: int = 1,
 ) -> np.ndarray:
+    """Locate a horizontal surface based on maximum intensity within a specified search window.
+
+    Within the OCT image data, for every A-scan (vertical column of pixels),
+    the function searches for the pixel with the maximum intensity value
+    inside the specified vertical range (between ``upper_bound`` and ``lower_bound``).
+
+    Args:
+        image (np.ndarray): An OCT image.
+        upper_bound (int): The upper bound of the search window.
+        lower_bound (int): The lower bound of the search window.
+        axial_offset (int, optional): The offset applied to the search results in the axial direction. Defaults to 0.
+        color_id (int, optional): The color ID for the located surface.
+            Used for layer rendering in napari. Defaults to 1.
+
+    Raises:
+        ValueError: If the upper bound is not less than the lower bound.
+        ValueError: If the search window is out of bounds.
+
+    Returns:
+        np.ndarray: The located surface mapped to an empty 3D array of the
+            same shape as ``image`` for correct spatial visualization in napari.
+    """
+
     ymin = upper_bound
     ymax = lower_bound
 
@@ -135,6 +219,25 @@ def locate_surface(
 
 @register(output="labels")
 def remove_small_objects(labels: np.ndarray, max_object_size: int = 0) -> np.ndarray:
+    """Remove small connected regions from a label image.
+
+    The image is treated as a binary mask and processed one B-scan at a time.
+    Connected regions up to the selected pixel-size limit are removed. This can
+    clean isolated specks from a segmentation before measurement. The foreground
+    label value is preserved in the result.
+
+    Args:
+        labels (np.ndarray): A 3D binary label image with axes ordered as
+            B-scans, axial depth, and lateral position.
+        max_object_size (int, optional): Maximum connected-region size in pixels
+            to remove. A value of 0 leaves the image unchanged. Defaults to 0.
+
+    Returns:
+        np.ndarray: The cleaned label image, with the same shape as ``labels``.
+
+    Raises:
+        ValueError: If ``labels`` is not a binary image.
+    """
     from skimage import morphology
 
     color_id = _get_color_id(labels)
@@ -157,6 +260,33 @@ def interpolate_gaps(
     surface: np.ndarray,
     roi_corner_points: list[tuple[int, int]] | np.ndarray | None = None,
 ) -> np.ndarray:
+    """Fill missing points in a surface-coordinate label image.
+
+    For each B-scan and lateral position, the function reads the axial position
+    marked by the input labels. It estimates missing positions by linear
+    interpolation across the B-scan and lateral axes, using nearest points where
+    linear interpolation cannot provide a value (e.g. near the edges of the image). When corner points are supplied,
+    interpolation is limited to the area inside that top-down ROI; otherwise it
+    covers the full image. This is useful for completing an incomplete surface
+    before using it as a representation of a boundary.
+
+    Args:
+        surface (np.ndarray): A 3D label image containing the known surface
+            coordinates.
+        roi_corner_points (list[tuple[int, int]] | np.ndarray | None, optional):
+            Four ``(b_scan, lateral)`` voxel-index pairs defining an ROI. Missing
+            coordinates are filled only within this area. If ``None``, the full
+            image is used. Defaults to ``None``.
+
+    Returns:
+        np.ndarray: A 3D label image containing the original and interpolated
+            surface coordinates. Positions outside a supplied ROI remain zero.
+
+    Raises:
+        ValueError: If ``surface`` is not a binary label image, no surface
+            coordinates are available in the selected area, or the ROI does not
+            contain exactly four coordinate pairs.
+    """
     from scipy.interpolate import griddata
 
     color_id = _get_color_id(surface)
@@ -231,6 +361,29 @@ def interpolate_gaps(
 def zero_out_area(
     image: np.ndarray, surface_coords: np.ndarray, direction: Literal["above", "below"]
 ) -> np.ndarray:
+    """Replace image values with zeros above or below a boundary.
+
+    The axial position of the surface is read at each B-scan and lateral
+    position. Depending on ``direction``, values above or below (including the surface itself)
+    that position are set to zero. The opposite side is retained. This can remove
+    signal outside a region of interest relative to a detected interface.
+
+    Args:
+        image (np.ndarray): A 3D OCT image with axes ordered as B-scans, axial
+            depth, and lateral position.
+        surface_coords (np.ndarray): A surface-coordinate label image with the
+            same shape as ``image``.
+        direction (Literal["above", "below"]): Which side of the surface to
+            zero. ``"above"`` zeros the surface and smaller axial indices;
+            ``"below"`` zeros the surface and larger axial indices.
+
+    Returns:
+        np.ndarray: A copy of ``image`` with the selected side of the surface
+            set to zero.
+
+    Raises:
+        ValueError: If ``image`` and ``surface_coords`` have different shapes.
+    """
     _is_same_shape(image, surface_coords)
 
     yy = np.arange(image.shape[1])  # Create a range for y-coordinates
@@ -257,6 +410,34 @@ def replace_reflection(
     axial_padding: int = 1,
     axial_offset: int = 5,
 ) -> np.ndarray:
+    """Replace a reflection band with nearby image data.
+
+    The reflection labels identify an axial position for each B-scan and lateral
+    position. Values within ``axial_padding`` pixels of that position are
+    replaced with values sampled from ``axial_offset`` pixels farther along the axial
+    direction. This can eliminate a strong reflection while retaining
+    nearby signal. Sampling positions at the image boundary are clipped to the
+    available axial range.
+
+    Args:
+        image (np.ndarray): A 3D OCT image with axes ordered as B-scans, axial
+            depth, and lateral position.
+        reflection (np.ndarray): A label image marking the reflection location,
+            with the same shape as ``image``.
+        axial_padding (int, optional): Width above and below the reflection in pixels to
+            replace. Defaults to 1.
+        axial_offset (int, optional): Distance in axial pixels from the
+            reflection band to the replacement samples. It must be greater than
+            ``2 * axial_padding + 1`` so the sampling and replacement regions do
+            not overlap. Defaults to 5.
+
+    Returns:
+        np.ndarray: A copy of ``image`` with the reflection band replaced.
+
+    Raises:
+        ValueError: If the input shapes differ or if ``axial_offset`` is not
+            greater than ``2 * axial_padding + 1``.
+    """
     _is_same_shape(image, reflection)
 
     if (axial_padding * 2 + 1) >= axial_offset:
@@ -284,6 +465,32 @@ def replace_reflection(
 
 @register(output="image")
 def untilt(image: np.ndarray, substratum_coords: np.ndarray | None) -> np.ndarray:
+    """Align the image relative to the traced substratum.
+
+    Each A-scan is shifted according to the axial position of its substratum
+    label so the resulting substratum is aligned horizontally at the bottom
+    of the image. This can reduce
+    the effect of a sloping or uneven substratum when comparing biofilm
+    measurements. If no substratum is supplied, the input image is returned
+    unchanged.
+    **Caution:** This function alters the position of image data, breaking
+    the spatial relationship to the original image data, making it unusable for
+    machine learning training data. **It should be used only for visualization purposes.**
+
+    Args:
+        image (np.ndarray): A 3D image with axes ordered as B-scans, axial depth,
+            and lateral position.
+        substratum_coords (np.ndarray | None): A label image marking the
+            substratum, with the same shape as ``image``. If ``None``, no
+            alignment is performed.
+
+    Returns:
+        np.ndarray: The aligned image, with the same shape and data type as
+            ``image``.
+
+    Raises:
+        ValueError: If ``substratum_coords`` and ``image`` have different shapes.
+    """
     return _untilt(image, substratum_coords)
 
 
@@ -297,6 +504,36 @@ def enhance_contrast(
     clahe_clip_limit: float = 2.0,
     clahe_tile_size: int = 8,
 ) -> np.ndarray:
+    """Enhance contrast in an OCT image.
+
+    Choose one of three methods: gamma correction adjusts brightness
+    nonlinearly, percentile clipping stretches the intensity range, or CLAHE
+    enhances local contrast in each B-scan. Higher contrast helps with visualization,
+    and - more importantly - separates histogram peaks, resulting in better thresholding.
+
+    Args:
+        image (np.ndarray): A 3D OCT image.
+        method (Literal["gamma", "clip", "clahe"]): Contrast adjustment method.
+        gamma (float, optional): Brightness-curve exponent used by ``"gamma"``.
+            Values below 1 brighten the image; values above 1 darken it; setting it to 1 leaves the image unchanged.
+            Defaults to 1.0.
+        clip_low_pct (float, optional): Lower intensity percentile used by
+            ``"clip"`` as the black point. Defaults to 1.0.
+        clip_high_pct (float, optional): Upper intensity percentile used by
+            ``"clip"`` as the white point. Defaults to 99.0.
+        clahe_clip_limit (float, optional): Contrast limit used by ``"clahe"``
+            to control local histogram enhancement. Defaults to 2.0.
+        clahe_tile_size (int, optional): Width and height in pixels of the
+            square tiles used by ``"clahe"``. Defaults to 8.
+
+    Returns:
+        np.ndarray: The contrast-adjusted image, with the same shape as
+            ``image``.
+
+    Raises:
+        ValueError: If ``image`` is not 8-bit unsigned integer data, or if the
+            clipping percentiles do not produce a valid intensity range.
+    """
     import cv2
 
     _is_uint8(image)
@@ -356,6 +593,35 @@ def threshold(
     ignore_white: bool = True,
     color_id: int = 9,
 ) -> np.ndarray:
+    """Convert image intensities into a binary label image.
+
+    The selected threshold method determines which intensities are classified as biofilm/scaling:
+    All pixels strictly greater than the threshold receive ``color_id`` and all
+    others receive zero. ``"manual"`` uses the supplied threshold directly;
+    automatic methods calculate a threshold from the image data. The ignore options
+    affect the values used to calculate an automatic threshold.
+
+    Args:
+        image (np.ndarray): An OCT image to classify.
+        method (str): Threshold method: ``"manual"``, ``"otsu"``, ``"yen"``,
+            ``"li"``, ``"mean"``, ``"isodata"``, or ``"triangle"``.
+        manual_threshold (int, optional): Intensity threshold used when
+            ``method`` is ``"manual"``. Defaults to 128.
+        ignore_black (bool, optional): Exclude zero-valued pixels when
+            calculating an automatic threshold. Defaults to ``True``.
+        ignore_white (bool, optional): Exclude maximum-valued pixels when
+            calculating an automatic threshold. Defaults to ``True``.
+        color_id (int, optional): Nonzero label value assigned to foreground
+            pixels. Used for color rendering in napari. Defaults to 9 (yellow).
+
+    Returns:
+        np.ndarray: A 3D label image with the same shape as ``image`` and values
+            of zero or ``color_id``.
+
+    Raises:
+        ValueError: If ``method`` is unknown, or if the image data type is not
+            supported for the selected automatic threshold settings.
+    """
     if method == "manual":
         t = float(manual_threshold)
         binary = (image > t).astype(np.uint8)
@@ -372,6 +638,23 @@ def threshold(
 
 @register(output=None)
 def export_to_tiff(image: np.ndarray, spacing: np.ndarray, path: Path) -> None:
+    """Save an image volume as an ImageJ-compatible TIFF file.
+
+    The voxel data and spatial calibration are written to a TIFF, with the
+    lateral and axial pixel resolutions and B-scan spacing stored in the
+    metadata. If the requested path already exists, a numbered suffix is added
+    rather than overwriting the existing file.
+
+    Args:
+        image (np.ndarray): A 3D image volume with axes ordered as B-scans,
+            axial depth, and lateral position.
+        spacing (np.ndarray): Voxel spacing in millimetres, ordered as
+            B-scan, axial, and lateral spacing.
+        path (Path): Destination file path, ending in ``.tiff``.
+
+    Returns:
+        None: The image is written to disk.
+    """
     import tifffile as tiff
 
     bscans_spacing = spacing[0] * 1000.0
@@ -408,6 +691,21 @@ def export_to_tiff(image: np.ndarray, spacing: np.ndarray, path: Path) -> None:
 
 @register(output=None)
 def export_to_nifti(image: np.ndarray, affine: np.ndarray, path: Path) -> None:
+    """Save an image volume as a NIfTI file.
+
+    The image data and affine transform describing its spatial position and
+    voxel geometry are stored in the NIfTI file. If the requested path already
+    exists, a numbered suffix is added instead of overwriting it.
+
+    Args:
+        image (np.ndarray): A 3D image volume to save.
+        affine (np.ndarray): A 4 by 4 transform that maps voxel coordinates to
+            physical coordinates.
+        path (Path): Destination file path, ending in ``.nii.gz``.
+
+    Returns:
+        None: The image is written to disk.
+    """
     from medvol import MedVol
 
     # remove .gz so that path.stem works correctly
@@ -437,6 +735,45 @@ def create_height_map(
     axes: bool = False,
     path: Path | None = None,
 ) -> None:
+    """Display or save a height map of a segmentation.
+
+    The height at each B-scan and lateral position is calculated from the
+    segmentation, optionally relative to a substratum. When voxel
+    spacing is supplied, heights are expressed in micrometres; otherwise they
+    remain in pixels. The result is shown as a preview or saved as a high-
+    resolution TIFF plot. This map helps visualize how biofilm height varies
+    across the imaged surface. For e.g., biofilms, it is used to represent the bulk-biofilm boundary height.
+
+    Args:
+        segmentation (np.ndarray): A 3D binary segmentation with axes ordered as
+            B-scans, axial depth, and lateral position.
+        substratum (np.ndarray | None, optional): Optional label image marking
+            the substratum used to align the segmentation before measuring.
+            Defaults to ``None``.
+        spacing (np.ndarray | None, optional): Voxel spacing in millimetres,
+            ordered as B-scan, axial, and lateral spacing. Defaults to ``None``.
+        max_height_um (int, optional): Upper limit for the height-map plot scale
+            in micrometres. Useful for normalizing the display range for a given data set. Defaults to 0.
+        colorbar (bool, optional): Whether to show a height colorbar. Defaults
+            to ``False``.
+        scalebar (bool, optional): Whether to show a 1 mm scale bar. It is shown
+            only when spacing is available. Defaults to ``False``.
+        preview (bool, optional): If ``True``, display the plot instead of
+            saving it. Defaults to ``False``.
+        axes (bool, optional): Whether to label the plot axes. Axis labels are
+            shown only when spacing is available. Defaults to ``False``.
+        path (Path | None, optional): Destination TIFF path when ``preview`` is
+            ``False``. A numbered suffix is added if the path already exists.
+            Defaults to ``None``.
+
+    Returns:
+        None: The plot is displayed or saved to disk.
+
+    Raises:
+        ValueError: If ``segmentation`` is not binary, the substratum shape
+            differs from the segmentation, or saving is requested without a
+            ``path``.
+    """
     import matplotlib.pyplot as plt
 
     height_map = _calc_height_map(
@@ -482,6 +819,44 @@ def create_bv_map(
     axes: bool = False,
     path: Path | None = None,
 ) -> None:
+    """Display or save a biovolume-thickness map of a segmented layer.
+
+    The number of segmented voxels along each A-scan is calculated, optionally
+    after aligning the segmentation to a substratum. When voxel spacing is
+    supplied, the values are converted to micrometres. The resulting map is
+    shown as a preview or saved as a high-resolution TIFF plot. This plot represents
+    the spatial distribution of biovolume across the imaged surface.
+
+    Args:
+        segmentation (np.ndarray): A 3D binary segmentation with axes ordered as
+            B-scans, axial depth, and lateral position.
+        substratum (np.ndarray | None, optional): Optional label image marking
+            the substratum used to align the segmentation before measuring.
+            Defaults to ``None``.
+        spacing (np.ndarray | None, optional): Voxel spacing in millimetres,
+            ordered as B-scan, axial, and lateral spacing. Defaults to ``None``.
+        max_height_um (int, optional): Upper limit for the map's plot scale in
+            micrometres. Useful for normalizing the display range for a given data set. Defaults to 0.
+        colorbar (bool, optional): Whether to show a thickness colorbar.
+            Defaults to ``False``.
+        scalebar (bool, optional): Whether to show a 1 mm scale bar. It is shown
+            only when spacing is available. Defaults to ``False``.
+        preview (bool, optional): If ``True``, display the plot instead of
+            saving it. Defaults to ``False``.
+        axes (bool, optional): Whether to label the plot axes. Axis labels are
+            shown only when spacing is available. Defaults to ``False``.
+        path (Path | None, optional): Destination TIFF path when ``preview`` is
+            ``False``. A numbered suffix is added if the path already exists.
+            Defaults to ``None``.
+
+    Returns:
+        None: The plot is displayed or saved to disk.
+
+    Raises:
+        ValueError: If ``segmentation`` is not binary, the substratum shape
+            differs from the segmentation, or saving is requested without a
+            ``path``.
+    """
     import matplotlib.pyplot as plt
 
     bv_map = _calc_bv_map(
@@ -527,6 +902,39 @@ def calculate_metrics(
     substratum: np.ndarray | None = None,
     roi_corner_points: list[tuple[int, int]] | np.ndarray | None = None,
 ) -> None:
+    """Calculate segmentation metrics and save them to a CSV file.
+
+    The function measures area, dense and porous biovolume, coverage, height,
+    and surface roughness from a binary segmentation. Optional substratum labels
+    provide a reference for aligning the measurements, and optional ROI corners
+    restrict them to a selected top-down area. The results are saved as a row in
+    a semicolon-separated CSV file; if that file already exists, the row is
+    appended.
+
+    Args:
+        segmentation (np.ndarray): A 3D binary segmentation with axes ordered as
+            B-scans, axial depth, and lateral position.
+        layername (str): Name of the segmented layer, recorded with its metrics.
+        path (Path): Destination CSV file. Existing metric rows are preserved
+            and the new result is appended.
+        spacing (np.ndarray): Voxel spacing in millimetres, ordered as
+            B-scan, axial, and lateral spacing.
+        substratum (np.ndarray | None, optional): Optional label image marking
+            the substratum, used to align measurements. Defaults to ``None``.
+        roi_corner_points (list[tuple[int, int]] | np.ndarray | None, optional):
+            Four ``(b_scan, lateral)`` voxel-index pairs defining the area to
+            measure. If ``None``, the whole image is measured. Defaults to
+            ``None``.
+
+    Returns:
+        None: The metrics are written to ``path``.
+
+    Raises:
+        ValueError: If the segmentation is not binary, the substratum shape
+            differs from the segmentation, the ROI contains no A-scans, or the
+            ROI does not contain exactly four coordinate pairs, or the existing
+            CSV columns do not match the metrics being written.
+    """
     results = _calc_metrics(
         segmentation,
         layername,

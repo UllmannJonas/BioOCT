@@ -13,15 +13,16 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-# Local imports
-from ..functions import functions as fn
-from ..functions._function_helpers import _calc_thresholds, _plot_thresholds
-from ..shared_utility import (
+from .._shared_utility import (
     COLORMAP,
     THRESHOLD_METHODS,
     copy_layer_properties,
     derive_name,
 )
+
+# Local imports
+from ..functions import functions as fn
+from ..functions._function_helpers import _calc_thresholds, _plot_thresholds
 from ._widget_helpers import _get_napari_image_class, _run_and_record_action
 
 if TYPE_CHECKING:

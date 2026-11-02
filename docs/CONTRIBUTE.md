@@ -21,25 +21,30 @@ This section is for contributing to the codebase itself. If you just want to use
 
 1. Navigate to where you want the project folder, e.g. `cd C:\Users\<yourusername>`.
 2. Clone the repository:
+
 ```
    git clone https://github.com/UllmannJonas/BioOCT.git
    cd BioOCT
 ```
 
-3. Set up the environment:
+1. Set up the environment:
+
 ```
    uv sync
 ```
 
    This creates a `.venv` and installs everything needed for development as specified in the `pyproject.toml` file in one go.
 
-4. Activate the environment:
+1. Activate the environment:
+
 ```
 .venv\Scripts\activate
 ```
+
 (deactivate with `deactivate`)
 
-5. Enable the pre-commit hooks (one-time setup):
+1. Enable the pre-commit hooks (one-time setup):
+
 ```
 uv run pre-commit install
 ```
@@ -47,14 +52,30 @@ uv run pre-commit install
 **You are ready to work on the project now.**<br>
 The rest of this guide covers collaboration best-practices.
 
+### Build the API documentation
+
+From the repository root, build the pdoc site with:
+
+```
+uv run pdoc --docformat google bio_oct -o site
+```
+
+Open `site\index.html` in a browser to view the generated API reference.
+
+The Documentation workflow builds a preview on every branch push. To review
+it, open that run under the repository's **Actions** tab, download the
+`documentation-preview` artifact, extract it, and open `index.html`. The site
+is also published to GitHub Pages when changes are pushed to `main`.
 
 ## 2. Git Workflow
+
 ### 2.1 Short Git Intro
 
 Git is a **version control system**. It tracks every change you make to the code, so you can go back in time, compare versions, and collaborate safely with others — without overwriting each other’s work.<br>
 You work in your own isolated version ("branch"), and only **merge your work into the shared project when ready.**
 
 Few commands will cover 90% of situations:
+
 ```bash
   git clone <url>   # get the project
   git pull    # get the latest version from the online repository
@@ -65,12 +86,14 @@ Few commands will cover 90% of situations:
   git push    # upload your commited changes so others can see/use them
   git status    # get info about your current branch/changes/states
 ```
+
 For more info, see [git's learning resources](https://git-scm.com/learn) or<br>
 watch [this video](https://www.youtube.com/watch?v=e9lnsKot_SQ) for a visual guide.
 
 Last: **Pull Requests (PR)**.
   PRs are used to merge changes from one branch to another.
   They are done on the repository website:
+
   1. Go to [BioOCT on Github](https://github.com/UllmannJonas/BioOCT)
   2. Switch to tab `Pull requests`
   3. Click green button `New pull request`
@@ -118,7 +141,6 @@ A popular text editor for software developement is VSCode.<br>
 In VScode for example you can add a lot of useful extensions:<br>
  -> Python / Pylance / Github Copilot / indent-rainbow / PowerShell / Git Graph / ...<br>
  -> it also makes using git much easier
-
 
 ## 4. Additional Useful Info
 

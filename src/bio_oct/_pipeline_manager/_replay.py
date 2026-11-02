@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from qtpy.QtWidgets import QApplication
 from tqdm import tqdm
 
-from ..functions.registry import REGISTRY, FunctionSpec
-from ..shared_utility import copy_layer_properties, resolve_output_path
-from .recorder import PipelineRecorder
+from .._shared_utility import copy_layer_properties, resolve_output_path
+from ..functions._registry import REGISTRY, FunctionSpec
+from ._recorder import PipelineRecorder
 
 if TYPE_CHECKING:
     import napari.layers

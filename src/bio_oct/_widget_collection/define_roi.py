@@ -15,9 +15,10 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from .._shared_utility import copy_layer_properties, derive_name
+
 # Local imports
 from ..functions import functions as fn
-from ..shared_utility import copy_layer_properties, derive_name
 from ._widget_helpers import _get_napari_image_class, _run_and_record_action
 
 if TYPE_CHECKING:

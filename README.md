@@ -35,6 +35,9 @@ The main use cases are:
 - **[Contribute](docs/CONTRIBUTE.md)**
   Best practice workflow for contributing to the project.
 
+- **[API Reference](https://ullmannjonas.github.io/BioOCT/)**
+  Generated Python API documentation.
+
 
 ## Sample Data & Example Pipelines
 

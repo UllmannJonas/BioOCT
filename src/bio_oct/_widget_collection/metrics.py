@@ -6,9 +6,10 @@ import numpy as np
 from magicgui import magic_factory
 from numpy import asarray
 
+from .._shared_utility import resolve_output_path
+
 # Local imports
 from ..functions import functions as fn
-from ..shared_utility import resolve_output_path
 from ._widget_helpers import _run_and_record_action
 
 if TYPE_CHECKING:

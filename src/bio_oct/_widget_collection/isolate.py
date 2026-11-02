@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING, Literal, cast
 from magicgui import magic_factory
 from numpy import asarray
 
+from .._shared_utility import copy_layer_properties, derive_name
+
 # Local imports
 from ..functions import functions as fn
-from ..shared_utility import copy_layer_properties, derive_name
 from ._widget_helpers import _run_and_record_action
 
 if TYPE_CHECKING:

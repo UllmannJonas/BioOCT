@@ -19,7 +19,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from .recorder import recorder
+from ._recorder import recorder
 
 if TYPE_CHECKING:
     import napari.viewer
@@ -30,9 +30,31 @@ def get_panel():
 
 
 class PipelineManager(QWidget):
+    """Provide a graphical interface for recording and replaying pipelines.
+
+    The panel can record processing steps, show the pipeline as YAML, and save
+    or load pipeline files. It also lets users replay a pipeline on one viewer
+    layer or in batch across OCT files, with options for choosing the output
+    folder.
+    """
+
     def __init__(self, viewer: "napari.viewer.Viewer", parent=None):
+        """Create the pipeline manager panel for a napari viewer.
+
+        **Note:** Use this panel only with a single napari viewer instance,
+        as it relies on a global panel singleton to manage the pipeline recorder.
+        Using it with multiple viewers will lead to unexpected behavior.
+
+        Args:
+            viewer (napari.viewer.Viewer): The napari viewer whose layers are
+                available for single-layer replay and whose OCT data is used
+                when replaying pipelines.
+            parent (QWidget | None, optional): Parent Qt widget that owns this
+                panel. Leave as ``None`` to create the panel without a parent.
+                Defaults to ``None``.
+        """
         super().__init__(parent)
-        self.viewer = viewer
+        self._viewer = viewer
         global panel
         panel = self
 
@@ -156,7 +178,7 @@ class PipelineManager(QWidget):
         current = self.layer_combo.currentText()
         self.layer_combo.blockSignals(True)
         self.layer_combo.clear()
-        for layer in self.viewer.layers:
+        for layer in self._viewer.layers:
             self.layer_combo.addItem(layer.name)
         # Restore previous selection if still available
         idx = self.layer_combo.findText(current)
@@ -168,6 +190,7 @@ class PipelineManager(QWidget):
         recorder.active = checked
 
     def refresh(self):
+        """@private"""
         self.text_view.setPlainText(
             yaml.dump(
                 {"pipeline": recorder.steps},
@@ -207,13 +230,13 @@ class PipelineManager(QWidget):
             self.refresh()
 
     def _on_replay_single(self):
-        from .replay import PipelineDryRunError, replay_pipeline
+        from ._replay import PipelineDryRunError, replay_pipeline
 
         base_layer = self.layer_combo.currentText() or None
         try:
             replay_pipeline(
                 recorder,
-                self.viewer,
+                self._viewer,
                 base_layer_name=base_layer,
                 output_folder=self._selected_output_folder(),
             )
@@ -237,7 +260,7 @@ class PipelineManager(QWidget):
         return Path(folder) if folder else None
 
     def _on_replay_batch(self):
-        from .replay import PipelineDryRunError, replay_on_batch
+        from ._replay import PipelineDryRunError, replay_on_batch
 
         folder_str = self.batch_folder_edit.text().strip()
         if not folder_str:
@@ -245,7 +268,7 @@ class PipelineManager(QWidget):
         try:
             replay_on_batch(
                 recorder,
-                self.viewer,
+                self._viewer,
                 Path(folder_str),
                 output_folder=self._selected_output_folder(),
                 on_progress=self._on_batch_progress,

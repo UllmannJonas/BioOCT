@@ -2,8 +2,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..pipeline_manager.panel import get_panel
-from ..pipeline_manager.recorder import recorder
+from .._pipeline_manager._recorder import recorder
+from .._pipeline_manager.panel import get_panel
 
 
 def _run_and_record_action(

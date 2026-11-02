@@ -9,9 +9,10 @@ import numpy as np
 from magicgui import magic_factory
 from numpy import asarray
 
+from .._shared_utility import copy_layer_properties
+
 # Local imports
 from ..functions import functions as fn
-from ..shared_utility import copy_layer_properties
 from ._widget_helpers import _get_napari_image_class
 
 if TYPE_CHECKING:
