@@ -1,114 +1,198 @@
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING
 
-# Third party imports
-from magicgui import magic_factory
 from numpy import asarray
+from qtpy.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .._shared_utility import copy_layer_properties, derive_name
-
-# Local imports
 from ..functions import functions as fn
-from ._widget_helpers import _run_and_record_action
+from ._widget_helpers import _get_napari_image_class, _run_and_record_action
 
 if TYPE_CHECKING:
-    import napari.layers
-    import napari.types
+    import napari.viewer
 
 
-@magic_factory(
-    call_button="Enhance Contrast",
-    image={"label": "Image"},
-    method={"label": "Method", "tooltip": "Select contrast enhancement method."},
-    gamma={
-        "label": "Gamma",
-        "min": 0.1,
-        "step": 0.1,
-        "tooltip": "Gamma value for nonlinear brightness adjustment.",
-    },
-    clip_low_pct={
-        "label": "Clip Low [%]",
-        "min": 0.0,
-        "max": 100.0,
-        "step": 0.1,
-        "tooltip": "Lower histogram percentile to clip for contrast stretching.",
-    },
-    clip_high_pct={
-        "label": "Clip High [%]",
-        "min": 0.0,
-        "max": 100.0,
-        "step": 0.1,
-        "tooltip": "Upper histogram percentile to clip for contrast stretching.",
-    },
-    clahe_clip_limit={
-        "label": "CLAHE Clip Limit",
-        "min": 0.1,
-        "max": 10.0,
-        "step": 0.1,
-        "tooltip": "CLAHE clip limit; larger values increase local contrast but may amplify noise.",
-    },
-    clahe_tile_size={
-        "label": "CLAHE Tile Size",
-        "min": 1,
-        "max": 64,
-        "step": 1,
-        "tooltip": "Size of local regions for CLAHE. Smaller tiles increase local detail.",
-    },
-)
-def enhance_contrast_widget(
-    image: "napari.layers.Image",
-    method: Literal["gamma", "clip", "clahe"] = "gamma",
-    gamma: float = 1.0,
-    clip_low_pct: float = 1.0,
-    clip_high_pct: float = 99.0,
-    clahe_clip_limit: float = 2.0,
-    clahe_tile_size: int = 8,
-) -> "napari.types.LayerDataTuple":
-    output_name = derive_name(image.name, "enhanced")
+class EnhanceContrastWidget(QWidget):
+    def __init__(self, viewer: "napari.viewer.Viewer", parent=None):
+        super().__init__(parent)
+        self.viewer = viewer
 
-    params = {
-        "method": method,
-        **({"gamma": gamma} if method == "gamma" else {}),
-        **({"clip_low_pct": clip_low_pct} if method == "clip" else {}),
-        **({"clip_high_pct": clip_high_pct} if method == "clip" else {}),
-        **({"clahe_clip_limit": clahe_clip_limit} if method == "clahe" else {}),
-        **({"clahe_tile_size": clahe_tile_size} if method == "clahe" else {}),
-    }
-    data = _run_and_record_action(
-        func=fn.enhance_contrast,
-        inputs={"image": asarray(image.data)},
-        input_layers={"image": image.name},
-        output_layer=output_name,
-        params=params,
-    )
+        self.image_label = QLabel("Image:")
+        self.image_combo = QComboBox()
+        self.image_combo.setMinimumWidth(160)
+        self.image_combo.addItem("None")
+        self._refresh_image_combo()
 
-    layer_properties = {
-        **copy_layer_properties(image, include_opacity=True),
-        "name": output_name,
-    }
+        image_row = QHBoxLayout()
+        image_row.addWidget(self.image_label)
+        image_row.addWidget(self.image_combo, stretch=1)
 
-    return cast("napari.types.LayerDataTuple", (data, layer_properties, "image"))
+        self.method_label = QLabel("Method:")
+        self.method_combo = QComboBox()
+        self.method_combo.addItems(("gamma", "clip", "clahe"))
 
+        method_row = QHBoxLayout()
+        method_row.addWidget(self.method_label)
+        method_row.addWidget(self.method_combo, stretch=1)
 
-# * Enhance contrast widget initialization which connects a callback to the method dropdown to show/hide related parameters
-def _init_enhance_contrast_widget(widget):
-    def _on_method_change(value):
-        widget.gamma.visible = False
-        widget.clip_low_pct.visible = False
-        widget.clip_high_pct.visible = False
-        widget.clahe_clip_limit.visible = False
-        widget.clahe_tile_size.visible = False
+        self.gamma_spin = QDoubleSpinBox()
+        self.gamma_spin.setRange(0.1, 99.99)
+        self.gamma_spin.setSingleStep(0.1)
+        self.gamma_spin.setValue(1.0)
+        self.gamma_row = self._parameter_row(
+            "Gamma:",
+            self.gamma_spin,
+            "Gamma value for nonlinear brightness adjustment.",
+        )
 
-        if value == "gamma":
-            widget.gamma.visible = True
-        elif value == "clip":
-            widget.clip_low_pct.visible = True
-            widget.clip_high_pct.visible = True
-        elif value == "clahe":
-            widget.clahe_clip_limit.visible = True
-            widget.clahe_tile_size.visible = True
+        self.clip_low_pct_spin = QDoubleSpinBox()
+        self.clip_low_pct_spin.setRange(0.0, 100.0)
+        self.clip_low_pct_spin.setSingleStep(0.1)
+        self.clip_low_pct_spin.setValue(1.0)
+        self.clip_low_pct_row = self._parameter_row(
+            "Clip Low [%]:",
+            self.clip_low_pct_spin,
+            "Lower histogram percentile to clip for contrast stretching.",
+        )
 
-    widget.method.changed.connect(_on_method_change)
-    _on_method_change(widget.method.value)
+        self.clip_high_pct_spin = QDoubleSpinBox()
+        self.clip_high_pct_spin.setRange(0.0, 100.0)
+        self.clip_high_pct_spin.setSingleStep(0.1)
+        self.clip_high_pct_spin.setValue(99.0)
+        self.clip_high_pct_row = self._parameter_row(
+            "Clip High [%]:",
+            self.clip_high_pct_spin,
+            "Upper histogram percentile to clip for contrast stretching.",
+        )
 
+        self.clahe_clip_limit_spin = QDoubleSpinBox()
+        self.clahe_clip_limit_spin.setRange(0.1, 10.0)
+        self.clahe_clip_limit_spin.setSingleStep(0.1)
+        self.clahe_clip_limit_spin.setValue(2.0)
+        self.clahe_clip_limit_row = self._parameter_row(
+            "CLAHE Clip Limit:",
+            self.clahe_clip_limit_spin,
+            "Larger values increase local contrast but may amplify noise.",
+        )
 
-enhance_contrast_widget._widget_init = _init_enhance_contrast_widget
+        self.clahe_tile_size_spin = QSpinBox()
+        self.clahe_tile_size_spin.setRange(1, 64)
+        self.clahe_tile_size_spin.setValue(8)
+        self.clahe_tile_size_row = self._parameter_row(
+            "CLAHE Tile Size:",
+            self.clahe_tile_size_spin,
+            "Size of local regions for CLAHE. Smaller tiles increase local detail.",
+        )
+
+        self.parameters_group = QGroupBox("Method-specific parameters")
+        parameters_layout = QVBoxLayout()
+        parameters_layout.addWidget(self.clip_low_pct_row)
+        parameters_layout.addWidget(self.clip_high_pct_row)
+        parameters_layout.addWidget(self.clahe_clip_limit_row)
+        parameters_layout.addWidget(self.clahe_tile_size_row)
+        self.parameters_group.setLayout(parameters_layout)
+
+        self.apply_btn = QPushButton("Enhance Contrast")
+
+        layout = QVBoxLayout()
+        layout.addLayout(image_row)
+        layout.addLayout(method_row)
+        layout.addWidget(self.gamma_row)
+        layout.addWidget(self.parameters_group)
+        layout.addWidget(self.apply_btn)
+        layout.addStretch()
+        self.setLayout(layout)
+
+        viewer.layers.events.inserted.connect(self._refresh_image_combo)
+        viewer.layers.events.removed.connect(self._refresh_image_combo)
+        self.method_combo.currentTextChanged.connect(self._on_method_changed)
+        self.apply_btn.clicked.connect(self._on_apply)
+
+        self._on_method_changed(self.method_combo.currentText())
+
+    @staticmethod
+    def _parameter_row(label: str, control: QWidget, tooltip: str) -> QWidget:
+        row = QWidget()
+        row_layout = QHBoxLayout()
+        row_layout.addWidget(QLabel(label))
+        row_layout.addWidget(control)
+        row.setLayout(row_layout)
+        row.setToolTip(tooltip)
+        control.setToolTip(tooltip)
+        return row
+
+    def _refresh_image_combo(self, _event=None):
+        current = self.image_combo.currentText()
+        self.image_combo.blockSignals(True)
+        self.image_combo.clear()
+        self.image_combo.addItem("None")
+        for layer in self.viewer.layers:
+            if isinstance(layer, _get_napari_image_class()):
+                self.image_combo.addItem(layer.name)
+        index = self.image_combo.findText(current)
+        self.image_combo.setCurrentIndex(max(index, 0))
+        self.image_combo.blockSignals(False)
+
+    def _on_method_changed(self, method: str):
+        self.gamma_row.setVisible(method == "gamma")
+        self.clip_low_pct_row.setVisible(method == "clip")
+        self.clip_high_pct_row.setVisible(method == "clip")
+        self.clahe_clip_limit_row.setVisible(method == "clahe")
+        self.clahe_tile_size_row.setVisible(method == "clahe")
+        self.parameters_group.setVisible(method in ("clip", "clahe"))
+
+    def _get_selected_image_layer(self):
+        name = self.image_combo.currentText()
+        if not name or name == "None":
+            return None
+        try:
+            layer = self.viewer.layers[name]
+            return layer if isinstance(layer, _get_napari_image_class()) else None
+        except KeyError:
+            return None
+
+    def _on_apply(self):
+        image_layer = self._get_selected_image_layer()
+        if image_layer is None:
+            return
+
+        method = self.method_combo.currentText()
+        params: dict[str, str | float | int] = {"method": method}
+        if method == "gamma":
+            params["gamma"] = self.gamma_spin.value()
+        elif method == "clip":
+            params["clip_low_pct"] = self.clip_low_pct_spin.value()
+            params["clip_high_pct"] = self.clip_high_pct_spin.value()
+        elif method == "clahe":
+            params["clahe_clip_limit"] = self.clahe_clip_limit_spin.value()
+            params["clahe_tile_size"] = self.clahe_tile_size_spin.value()
+
+        output_name = derive_name(image_layer.name, "enhanced")
+        data = _run_and_record_action(
+            func=fn.enhance_contrast,
+            inputs={"image": asarray(image_layer.data)},
+            input_layers={"image": image_layer.name},
+            output_layer=output_name,
+            params=params,
+        )
+
+        existing = [layer.name for layer in self.viewer.layers]
+        if output_name in existing:
+            output_layer = self.viewer.layers[output_name]
+            output_layer.data = data
+            output_layer.refresh()
+        else:
+            self.viewer.add_image(
+                data,
+                name=output_name,
+                **copy_layer_properties(image_layer, include_opacity=True),
+            )

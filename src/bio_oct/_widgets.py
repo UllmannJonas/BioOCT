@@ -9,7 +9,9 @@ centralized.
 
 from ._widget_collection._dev import expand_coords, print_metadata, set_spacing_widget
 from ._widget_collection.define_roi import DefineRoiWidget
-from ._widget_collection.enhance_contrast import enhance_contrast_widget
+from ._widget_collection.enhance_contrast import (
+    EnhanceContrastWidget as enhance_contrast_widget,
+)
 from ._widget_collection.exports import export_to_nifti_widget, export_to_tiff_widget
 from ._widget_collection.filters import (
     gaussian_filter_widget,
