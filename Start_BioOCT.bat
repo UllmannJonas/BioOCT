@@ -56,8 +56,6 @@ if errorlevel 1 (
     echo.
     echo Installation failed. Please copy the error message above
     echo and report it here:
-    echo https://gitlab.kit.edu/kit/ebi/dvgw/watertechnology/bio-oct/-/issues
-    echo OR
     echo https://github.com/UllmannJonas/BioOCT/issues
     pause
     exit /b 1
