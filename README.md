@@ -24,7 +24,7 @@ The main use cases are:
 
 ## Getting Started
 
-- **[Installation Guide (Windows)](docs/INSTALL.md)**
+- **[Installation Guide (Windows, macOS, and Linux)](docs/INSTALL.md)**
   Setup instructions for users.
 
 

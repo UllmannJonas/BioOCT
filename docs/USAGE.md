@@ -8,7 +8,7 @@
 ## Opening napari + Plugin
 
 1. Set up the installation as described in the [Installation Guide](INSTALL.md).
-2. Start napari (e.g. via doubleclick on `Start_BioOCT.bat` on Windows, or via `napari` in a CLI with activated virtual environment).
+2. Start napari (e.g. via `Start_BioOCT.bat` on Windows, `./Start_BioOCT.sh` on macOS/Linux, or via `napari` in a CLI with an activated virtual environment).
 3. Open one or more `.oct` files via drag & drop, or `File > Open File(s)`. BioOCT's reader is invoked automatically for `.oct` files.
 4. Access plugin widgets via `Plugins > BioOCT > [Widget Name]`. Each entry opens its own dock widget; several can be open at once and rearranged.
 
