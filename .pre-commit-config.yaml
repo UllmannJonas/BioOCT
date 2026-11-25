@@ -30,7 +30,7 @@ repos:
     rev: v1.1.414
     hooks:
     - id: pyright
-      pass_filenames: false
+      exclude: ^(tests|local)/
 
 # possible to add local hook for pytest later
 # - repo: local

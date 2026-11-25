@@ -690,23 +690,48 @@ def export_to_tiff(image: np.ndarray, spacing: np.ndarray, path: Path) -> None:
 
 
 @register(output=None)
-def export_to_nifti(image: np.ndarray, affine: np.ndarray, path: Path) -> None:
+def export_to_nifti(
+    image: np.ndarray,
+    affine: np.ndarray | None = None,
+    path: Path | None = None,
+    *,
+    scale: np.ndarray | list[float] | tuple[float, ...] | None = None,
+) -> None:
     """Save an image volume as a NIfTI file.
 
-    The image data and affine transform describing its spatial position and
-    voxel geometry are stored in the NIfTI file. If the requested path already
-    exists, a numbered suffix is added instead of overwriting it.
+    The image data and affine transform describing its voxel geometry are
+    stored in the NIfTI file. Supply ``scale`` for new exports, or ``affine``
+    to replay legacy pipelines. If the requested path already exists, a
+    numbered suffix is added rather than overwriting it.
 
     Args:
         image (np.ndarray): A 3D image volume to save.
-        affine (np.ndarray): A 4 by 4 transform that maps voxel coordinates to
-            physical coordinates.
-        path (Path): Destination file path, ending in ``.nii.gz``.
+        affine (np.ndarray | None): A legacy 4 by 4 transform mapping voxel
+            coordinates to physical coordinates.
+        path (Path | None): Destination file path, ending in ``.nii.gz``.
+        scale (np.ndarray | list[float] | tuple[float, ...] | None): Scale
+            for each of the 3 image axes.
 
     Returns:
         None: The image is written to disk.
     """
     from medvol import MedVol
+
+    if path is None:
+        raise TypeError("path is required")
+    if affine is not None and scale is not None:
+        raise ValueError("Supply either affine or scale, not both")
+    if affine is None:
+        if scale is None:
+            raise ValueError("Either affine or scale is required")
+        scale_values = np.asarray(scale)
+        if scale_values.shape != (3,):
+            raise ValueError(
+                f"Expected a 3-element scale for 3D data, got {scale_values.shape}"
+            )
+        affine = np.eye(4)
+        # 3D images are assumed scale-only: no rotation or translation.
+        affine[:3, :3] = np.diag(scale_values)
 
     # remove .gz so that path.stem works correctly
     tmp_path = Path(str(path).replace(".gz", ""))

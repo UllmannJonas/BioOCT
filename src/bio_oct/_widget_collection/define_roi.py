@@ -143,7 +143,7 @@ class DefineRoiWidget(QWidget):
             self.viewer.add_labels(  # type: ignore[attr-defined]
                 preview,
                 name="_roi_preview",
-                affine=image_layer.affine.affine_matrix,
+                scale=image_layer.scale,
                 opacity=0.3,
             )
 

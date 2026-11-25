@@ -50,7 +50,7 @@ Generally, a widget combines the following tasks:
 - Validate and preprocess the inputs if necessary.
 - Execute the corresponding core function with the provided inputs.
 - Format and pass the results back to napari for visualization.
-- Handle layer metadata, such as naming, colors, and affine matrices.
+- Handle layer metadata, such as naming, colors, and spatial scale.
 - Record a processing step if recording is enabled via the Pipeline Manager.
 
 ## Reproducibility

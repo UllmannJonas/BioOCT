@@ -23,7 +23,6 @@ class ThorlabsOCT:
         stack (NDArray[np.uint8]): The loaded image stack as a numpy array.
         spacing (np.ndarray): The pixel spacing in mm for each dimension.
         ndims (int): The number of dimensions of the image stack.
-        affine (np.ndarray): The affine transformation matrix for the image stack.
         header_str (str): The raw XML header as a string.
     """
 
@@ -54,13 +53,6 @@ class ThorlabsOCT:
     @property
     def spacing(self) -> np.ndarray:
         return self._spacing
-
-    @property
-    def affine(self) -> np.ndarray:
-        _affine = np.eye(self.ndims + 1)
-        _affine[: self.ndims, : self.ndims] = self._direction @ np.diag(self.spacing)
-        _affine[: self.ndims, self.ndims] = self._origin
-        return _affine
 
     def _get_xmlelement(self, root, path, cast=str):
         element = root.find(path)
@@ -249,7 +241,7 @@ def read_oct(path: str | list[str]):
         data = oct.stack
         layer_properties = {
             "axis_labels": ("B-Scans", "Axial (depth)", "Lateral"),
-            "affine": oct.affine,
+            "scale": oct.spacing,
             "units": "mm",
             "contrast_limits": (0, 255),
             "metadata": {  # = layer.metadata

@@ -41,7 +41,7 @@ def export_to_tiff_widget(image: "napari.layers.Layer") -> None:
 )
 def export_to_nifti_widget(image: "napari.layers.Layer") -> None:
     params = {
-        "affine": image.affine.affine_matrix.tolist(),  # * should stay the same for a batch -> keep static in record+replay
+        "scale": image.scale,  # * should stay the same for a batch -> keep static in record+replay
         "output_filename": "{input_layer}.nii.gz",
     }
     _run_and_record_action(

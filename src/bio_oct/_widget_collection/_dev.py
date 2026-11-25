@@ -37,11 +37,7 @@ def set_spacing_widget(
         float(spacing_axial),
         float(spacing_lateral),
     )
-    if hasattr(layer, "affine") and layer.affine is not None:
-        # Update affine matrix to reflect new spacing
-        new_affine = np.copy(layer.affine.affine_matrix)
-        np.fill_diagonal(new_affine, list(layer.metadata["spacing"]) + [1])
-        layer.affine = new_affine
+    layer.scale = np.asarray(layer.metadata["spacing"])
     layer.refresh()
 
 
@@ -53,7 +49,7 @@ def print_metadata(layer: "napari.layers.Layer"):
     info = {
         "metadata": layer.metadata,
         "name": layer.name,
-        "affine": layer.affine.affine_matrix,
+        "scale": layer.scale,
         "opacity": layer.opacity,
         "source": layer.source,
         "units": layer.units,

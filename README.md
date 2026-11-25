@@ -19,7 +19,7 @@ The main use cases are:
 - Substratum/window detection with gap interpolation, ROI selection, and reflection/area-masking tools
 - Thresholding via multiple standard algorithms (Otsu, Yen, Li, Mean, Isodata, Triangle, or manual value) with live preview
 - Post-processing (small-object removal) and quantitative evaluation: height maps, biovolume maps, and growth/roughness/porosity metrics export
-- Export to TIFF and NIfTI with voxel spacing and affine metadata preserved
+- Export to TIFF and NIfTI with voxel spacing; NIfTI geometry assumes no rotation or translation
 - Pipeline Manager: records processing steps as human-readable YAML, with single-layer and batch-folder replay for reproducible analysis
 
 ## Getting Started

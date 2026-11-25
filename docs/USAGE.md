@@ -3,7 +3,7 @@
 **General behavior info:**
 - The plugin never alters the original `.oct` data. Files are only read into memory, never overwritten.
 - Napari works with layers, similar to e.g. Photoshop. It has a lot of layer-functionality built in, e.g. layer blending, converting layer-types, color-maps, 2D/3D view, creating projections, duplicating, etc. See [official napari documentation](https://napari.org/stable/tutorials/fundamentals/viewer.html) for more info.
-- To produce ML-ready labeled data, include an **Export to NIfTI** step in your recorded pipeline. It preserves voxel spacing and affine metadata alongside the segmentation, often used for 3D-segmentation ML-models.
+- To produce ML-ready labeled data, include an **Export to NIfTI** step in your recorded pipeline. It writes the layer's 3D scale as NIfTI voxel geometry, assuming no rotation or translation.
 
 ## Opening napari + Plugin
 

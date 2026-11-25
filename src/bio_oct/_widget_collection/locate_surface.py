@@ -157,7 +157,7 @@ class LocateSurfaceWidget(QWidget):
             lay = self.viewer.add_labels(  # type: ignore[attr-defined]
                 search_area,
                 name="_search_window",
-                affine=image_layer.affine.affine_matrix,
+                scale=image_layer.scale,
                 opacity=0.3,
             )
 

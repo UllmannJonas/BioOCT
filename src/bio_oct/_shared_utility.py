@@ -118,7 +118,7 @@ def copy_layer_properties(
     """
     properties = {
         "metadata": dict(layer.metadata) if hasattr(layer, "metadata") else {},
-        "affine": (layer.affine.affine_matrix if hasattr(layer, "affine") else None),
+        "scale": layer.scale if hasattr(layer, "scale") else None,
         "axis_labels": layer.axis_labels if hasattr(layer, "axis_labels") else None,
         "units": layer.units if hasattr(layer, "units") else None,
     }
