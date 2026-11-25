@@ -692,46 +692,37 @@ def export_to_tiff(image: np.ndarray, spacing: np.ndarray, path: Path) -> None:
 @register(output=None)
 def export_to_nifti(
     image: np.ndarray,
-    affine: np.ndarray | None = None,
-    path: Path | None = None,
-    *,
-    scale: np.ndarray | list[float] | tuple[float, ...] | None = None,
+    scale: np.ndarray | list[float] | tuple[float, ...],
+    path: Path,
 ) -> None:
     """Save an image volume as a NIfTI file.
 
     The image data and affine transform describing its voxel geometry are
-    stored in the NIfTI file. Supply ``scale`` for new exports, or ``affine``
-    to replay legacy pipelines. If the requested path already exists, a
-    numbered suffix is added rather than overwriting it.
+    stored in the NIfTI file. If the requested path already exists, a numbered
+    suffix is added rather than overwriting it.
 
     Args:
         image (np.ndarray): A 3D image volume to save.
-        affine (np.ndarray | None): A legacy 4 by 4 transform mapping voxel
-            coordinates to physical coordinates.
-        path (Path | None): Destination file path, ending in ``.nii.gz``.
-        scale (np.ndarray | list[float] | tuple[float, ...] | None): Scale
-            for each of the 3 image axes.
+        scale (np.ndarray | list[float] | tuple[float, ...]): Scale for each
+            of the 3 image axes.
+        path (Path): Destination file path, ending in ``.nii.gz``.
 
     Returns:
         None: The image is written to disk.
     """
     from medvol import MedVol
 
-    if path is None:
-        raise TypeError("path is required")
-    if affine is not None and scale is not None:
-        raise ValueError("Supply either affine or scale, not both")
-    if affine is None:
-        if scale is None:
-            raise ValueError("Either affine or scale is required")
-        scale_values = np.asarray(scale)
-        if scale_values.shape != (3,):
-            raise ValueError(
-                f"Expected a 3-element scale for 3D data, got {scale_values.shape}"
-            )
-        affine = np.eye(4)
-        # 3D images are assumed scale-only: no rotation or translation.
-        affine[:3, :3] = np.diag(scale_values)
+    scale_values = np.asarray(scale)
+    if scale_values.shape != (3,):
+        raise ValueError(
+            f"Expected a 3-element scale for 3D data, got {scale_values.shape}"
+        )
+    if not np.all(np.isfinite(scale_values)) or np.any(scale_values <= 0):
+        raise ValueError("Scale values must be finite and greater than zero.")
+
+    affine = np.eye(4)
+    # 3D images are assumed scale-only: no rotation or translation.
+    affine[:3, :3] = np.diag(scale_values)
 
     # remove .gz so that path.stem works correctly
     tmp_path = Path(str(path).replace(".gz", ""))
@@ -751,8 +742,8 @@ def export_to_nifti(
 @register(output=None)
 def create_height_map(
     segmentation: np.ndarray,
+    spacing: np.ndarray,
     substratum: np.ndarray | None = None,
-    spacing: np.ndarray | None = None,
     max_height_um: int = 0,
     colorbar: bool = False,
     scalebar: bool = False,
@@ -763,30 +754,31 @@ def create_height_map(
     """Display or save a height map of a segmentation.
 
     The height at each B-scan and lateral position is calculated from the
-    segmentation, optionally relative to a substratum. When voxel
-    spacing is supplied, heights are expressed in micrometres; otherwise they
-    remain in pixels. The result is shown as a preview or saved as a high-
-    resolution TIFF plot. This map helps visualize how biofilm height varies
-    across the imaged surface. For e.g., biofilms, it is used to represent the bulk-biofilm boundary height.
+    segmentation, optionally relative to a substratum. Heights are expressed
+    in micrometres using the required voxel spacing. The result is shown as a
+    preview or saved as a high-resolution TIFF plot. This map helps visualize
+    how biofilm height varies across the imaged surface. For example, it
+    represents the bulk-biofilm boundary height.
 
     Args:
         segmentation (np.ndarray): A 3D binary segmentation with axes ordered as
             B-scans, axial depth, and lateral position.
+        spacing (np.ndarray): Voxel spacing in millimetres, ordered as B-scan,
+            axial, and lateral spacing.
         substratum (np.ndarray | None, optional): Optional label image marking
             the substratum used to align the segmentation before measuring.
             Defaults to ``None``.
-        spacing (np.ndarray | None, optional): Voxel spacing in millimetres,
-            ordered as B-scan, axial, and lateral spacing. Defaults to ``None``.
         max_height_um (int, optional): Upper limit for the height-map plot scale
-            in micrometres. Useful for normalizing the display range for a given data set. Defaults to 0.
+            in micrometres. Useful for normalizing the display range for a given
+            data set. Defaults to 0.
         colorbar (bool, optional): Whether to show a height colorbar. Defaults
             to ``False``.
-        scalebar (bool, optional): Whether to show a 1 mm scale bar. It is shown
-            only when spacing is available. Defaults to ``False``.
+        scalebar (bool, optional): Whether to show a 1 mm scale bar. Defaults
+            to ``False``.
         preview (bool, optional): If ``True``, display the plot instead of
             saving it. Defaults to ``False``.
-        axes (bool, optional): Whether to label the plot axes. Axis labels are
-            shown only when spacing is available. Defaults to ``False``.
+        axes (bool, optional): Whether to label the plot axes. Defaults to
+            ``False``.
         path (Path | None, optional): Destination TIFF path when ``preview`` is
             ``False``. A numbered suffix is added if the path already exists.
             Defaults to ``None``.
@@ -804,7 +796,7 @@ def create_height_map(
     height_map = _calc_height_map(
         binary=segmentation,
         substratum=substratum,
-        axial_spacing=spacing[1] if spacing is not None else None,
+        axial_spacing=spacing[1],
     )
 
     fig = _plot_height_map(
@@ -835,8 +827,8 @@ def create_height_map(
 @register(output=None)
 def create_bv_map(
     segmentation: np.ndarray,
+    spacing: np.ndarray,
     substratum: np.ndarray | None = None,
-    spacing: np.ndarray | None = None,
     max_height_um: int = 0,
     colorbar: bool = False,
     scalebar: bool = False,
@@ -847,29 +839,30 @@ def create_bv_map(
     """Display or save a biovolume-thickness map of a segmented layer.
 
     The number of segmented voxels along each A-scan is calculated, optionally
-    after aligning the segmentation to a substratum. When voxel spacing is
-    supplied, the values are converted to micrometres. The resulting map is
-    shown as a preview or saved as a high-resolution TIFF plot. This plot represents
-    the spatial distribution of biovolume across the imaged surface.
+    after aligning the segmentation to a substratum. Values are converted to
+    micrometres using the required voxel spacing. The resulting map is shown as
+    a preview or saved as a high-resolution TIFF plot. This plot represents the
+    spatial distribution of biovolume across the imaged surface.
 
     Args:
         segmentation (np.ndarray): A 3D binary segmentation with axes ordered as
             B-scans, axial depth, and lateral position.
+        spacing (np.ndarray): Voxel spacing in millimetres, ordered as B-scan,
+            axial, and lateral spacing.
         substratum (np.ndarray | None, optional): Optional label image marking
             the substratum used to align the segmentation before measuring.
             Defaults to ``None``.
-        spacing (np.ndarray | None, optional): Voxel spacing in millimetres,
-            ordered as B-scan, axial, and lateral spacing. Defaults to ``None``.
         max_height_um (int, optional): Upper limit for the map's plot scale in
-            micrometres. Useful for normalizing the display range for a given data set. Defaults to 0.
+            micrometres. Useful for normalizing the display range for a given
+            data set. Defaults to 0.
         colorbar (bool, optional): Whether to show a thickness colorbar.
             Defaults to ``False``.
-        scalebar (bool, optional): Whether to show a 1 mm scale bar. It is shown
-            only when spacing is available. Defaults to ``False``.
+        scalebar (bool, optional): Whether to show a 1 mm scale bar. Defaults
+            to ``False``.
         preview (bool, optional): If ``True``, display the plot instead of
             saving it. Defaults to ``False``.
-        axes (bool, optional): Whether to label the plot axes. Axis labels are
-            shown only when spacing is available. Defaults to ``False``.
+        axes (bool, optional): Whether to label the plot axes. Defaults to
+            ``False``.
         path (Path | None, optional): Destination TIFF path when ``preview`` is
             ``False``. A numbered suffix is added if the path already exists.
             Defaults to ``None``.
@@ -887,7 +880,7 @@ def create_bv_map(
     bv_map = _calc_bv_map(
         binary=segmentation,
         substratum=substratum,
-        spacing=spacing if spacing is not None else None,
+        spacing=spacing,
     )
 
     fig = _plot_bv_map(

@@ -72,43 +72,36 @@ class ThorlabsOCT:
                 self._get_xmlelement(header_root, path="Image/PixelSpacing/SizeX")
             ),
         }
-        if any(v == 0.0 for v in spacing.values()):
-            # Fallback calculation falls PixelSpacing = 0:
-            fov = {
-                "b_scans": float(
-                    self._get_xmlelement(header_root, path="Image/SizeReal/SizeY")
-                ),
-                "axial": float(
-                    self._get_xmlelement(header_root, path="Image/SizeReal/SizeZ")
-                ),
-                "lateral": float(
-                    self._get_xmlelement(header_root, path="Image/SizeReal/SizeX")
-                ),
-            }
-            shape = {
-                "b_scans": int(
-                    self._get_xmlelement(header_root, path="Image/SizePixel/SizeY")
-                ),
-                "axial": int(
-                    self._get_xmlelement(header_root, path="Image/SizePixel/SizeZ")
-                ),
-                "lateral": int(
-                    self._get_xmlelement(header_root, path="Image/SizePixel/SizeX")
-                ),
-            }
-            for axis in ["b_scans", "axial", "lateral"]:
-                if shape[axis] > 0 and fov[axis] > 0:
-                    spacing[axis] = fov[axis] / shape[axis]
-                # ! 2D support, needs testing after v0.4.0
-                # ! elif is_2d and axis == "b_scans":  # Mode2D has no SizeY in header -> lateral spacing as fallback
-                # !     spacing[axis] = spacing["lateral"] if spacing["lateral"] > 0.0 else 0.01
-                else:
-                    return np.array([0.01, 0.01, 0.01])
+        axis_dimensions = {"b_scans": "Y", "axial": "Z", "lateral": "X"}
+        for axis, dimension in axis_dimensions.items():
+            if np.isfinite(spacing[axis]) and spacing[axis] > 0:
+                continue
+
+            fov = float(
+                self._get_xmlelement(
+                    header_root, path=f"Image/SizeReal/Size{dimension}"
+                )
+            )
+            shape = int(
+                self._get_xmlelement(
+                    header_root, path=f"Image/SizePixel/Size{dimension}"
+                )
+            )
+            if shape > 0 and np.isfinite(fov) and fov > 0:
+                spacing[axis] = fov / shape
+            else:
+                raise ValueError(
+                    f"Unable to determine positive {axis} spacing from PixelSpacing "
+                    "or SizeReal/SizePixel in the OCT header."
+                )
 
         # convert spacing to np.ndarray in order of B-Scans, Axial, Lateral
-        return np.array(
+        result = np.array(
             [spacing["b_scans"], spacing["axial"], spacing["lateral"]]
         ).astype(float)
+        if not np.all(np.isfinite(result)) or np.any(result <= 0):
+            raise ValueError("OCT header spacing must be finite and greater than zero.")
+        return result
 
     def _load(
         self, filepath: Path | str

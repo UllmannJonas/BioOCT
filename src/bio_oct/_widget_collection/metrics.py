@@ -42,7 +42,7 @@ def create_height_map_widget(
     axes: bool = False,
     preview: bool = True,
 ) -> None:
-    spacing = segmentation.metadata.get("spacing", None)
+    spacing = asarray(segmentation.metadata["spacing"])
     output_filename = "{input_layer}_Hmap.tiff"
     inputs = {
         "segmentation": asarray(segmentation.data),
@@ -56,7 +56,7 @@ def create_height_map_widget(
     if preview:
         fn.create_height_map(
             **inputs,
-            spacing=asarray(spacing) if spacing is not None else None,
+            spacing=spacing,
             max_height_um=max_height_um,
             colorbar=colorbar,
             scalebar=scalebar,
@@ -108,7 +108,7 @@ def create_bv_map_widget(
     axes: bool = False,
     preview: bool = True,
 ) -> None:
-    spacing = segmentation.metadata.get("spacing", None)
+    spacing = asarray(segmentation.metadata["spacing"])
     output_filename = "{input_layer}_BVmap.tiff"
     inputs = {
         "segmentation": asarray(segmentation.data),
@@ -122,7 +122,7 @@ def create_bv_map_widget(
     if preview:
         fn.create_bv_map(
             **inputs,
-            spacing=asarray(spacing) if spacing is not None else None,
+            spacing=spacing,
             max_height_um=max_height_um,
             colorbar=colorbar,
             scalebar=scalebar,
@@ -157,8 +157,7 @@ def calculate_metrics_widget(
     segmentation: "napari.layers.Labels",
     substratum: "napari.layers.Labels | None" = None,
 ) -> None:
-    spacing = segmentation.metadata.get("spacing")
-    assert spacing is not None
+    spacing = segmentation.metadata["spacing"]
 
     roi_corner_points = segmentation.metadata.get("roi_corner_points", None)
     if roi_corner_points is not None:

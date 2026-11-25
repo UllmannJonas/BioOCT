@@ -7,7 +7,7 @@ centralized.
 
 # ruff: noqa: F401
 
-from ._widget_collection._dev import expand_coords, print_metadata, set_spacing_widget
+from ._widget_collection._dev import expand_coords, print_metadata
 from ._widget_collection.define_roi import DefineRoiWidget
 from ._widget_collection.enhance_contrast import (
     EnhanceContrastWidget as enhance_contrast_widget,
@@ -29,5 +29,6 @@ from ._widget_collection.metrics import (
     create_bv_map_widget,
     create_height_map_widget,
 )
+from ._widget_collection.spacing import set_spacing_widget
 from ._widget_collection.threshold import ThresholdWidget
 from ._widget_collection.visualize import untilt_widget

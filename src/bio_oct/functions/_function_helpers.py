@@ -219,8 +219,8 @@ def _untilt(image: np.ndarray, substratum_coords: np.ndarray | None) -> np.ndarr
 
 def _calc_height_map(
     binary: np.ndarray,
+    axial_spacing: float,
     substratum: np.ndarray | None = None,
-    axial_spacing: float | None = None,
 ) -> np.ndarray:
     if not _is_binary(binary):
         raise ValueError("Input stack is not binary.")
@@ -235,15 +235,14 @@ def _calc_height_map(
     hm[empty_ascans] = 0
 
     # Convert index to physical height
-    if axial_spacing is not None:
-        hm = hm.astype(np.float32) * (axial_spacing * 1000.0)
+    hm = hm.astype(np.float32) * (axial_spacing * 1000.0)
 
     return hm
 
 
 def _plot_height_map(
     height_map: np.ndarray,
-    spacing: np.ndarray | list[float] | None = None,
+    spacing: np.ndarray | list[float],
     max_h: int | None = None,  # in um
     colorbar: bool = False,
     scalebar: bool = False,
@@ -255,16 +254,13 @@ def _plot_height_map(
     fig.set_dpi(1200)
 
     # Calculate extent for physical units
-    if spacing is not None:
-        # spacing format: [bscans, axial, lateral] in mm
-        extent = (  # [left, right, bottom, top]
-            0.0,
-            float(height_map.shape[1] * spacing[2] * 1000),  # lateral
-            float(height_map.shape[0] * spacing[0] * 1000),  # bscans
-            0.0,
-        )
-    else:
-        extent = None
+    # spacing format: [bscans, axial, lateral] in mm
+    extent = (  # [left, right, bottom, top]
+        0.0,
+        float(height_map.shape[1] * spacing[2] * 1000),  # lateral
+        float(height_map.shape[0] * spacing[0] * 1000),  # bscans
+        0.0,
+    )
 
     # Set vmax
     vmax = max_h if max_h is not None else height_map.max()  # already in um
@@ -280,7 +276,7 @@ def _plot_height_map(
         interpolation="nearest",
     )
 
-    if axes and spacing is not None:
+    if axes:
         ax.set_xlabel("Lateral (µm)")
         ax.set_ylabel("B-scans (µm)")
 
@@ -288,8 +284,7 @@ def _plot_height_map(
         cbar = plt.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
         cbar.ax.set_ylabel("Height (µm)", rotation=270, labelpad=15)
 
-    if scalebar and spacing is not None:
-        assert extent is not None, "Extent must be calculated for scalebar."
+    if scalebar:
         _create_horizontal_scale_bar(extent, ax)
 
     return fig
@@ -297,8 +292,8 @@ def _plot_height_map(
 
 def _calc_bv_map(
     binary: np.ndarray,
+    spacing: np.ndarray | list[float],
     substratum: np.ndarray | None = None,
-    spacing: np.ndarray | list[float] | None = None,
 ) -> np.ndarray:
     if not _is_binary(binary):
         raise ValueError("Input stack is not binary.")
@@ -307,17 +302,16 @@ def _calc_bv_map(
 
     bv_map = np.count_nonzero(untilted, axis=1).astype(np.float32)
 
-    if spacing is not None:
-        # All spacings in mm; convert to µm for consistent domain
-        axial_um = spacing[1] * 1000.0
-        bv_map = bv_map * axial_um
+    # All spacings in mm; convert to µm for consistent domain
+    axial_um = spacing[1] * 1000.0
+    bv_map = bv_map * axial_um
 
     return bv_map
 
 
 def _plot_bv_map(
     bv_map: np.ndarray,
-    spacing: np.ndarray | list[float] | None = None,
+    spacing: np.ndarray | list[float],
     max_h: int | None = None,  # in µm
     colorbar: bool = False,
     scalebar: bool = False,
@@ -329,16 +323,13 @@ def _plot_bv_map(
     fig.set_dpi(1200)
 
     # Calculate extent for physical units
-    if spacing is not None:
-        # spacing format: [bscans, axial, lateral] in mm
-        extent = (  # [left, right, bottom, top]
-            0.0,
-            float(bv_map.shape[1] * spacing[2] * 1000),  # lateral
-            float(bv_map.shape[0] * spacing[0] * 1000),  # bscans
-            0.0,
-        )
-    else:
-        extent = None
+    # spacing format: [bscans, axial, lateral] in mm
+    extent = (  # [left, right, bottom, top]
+        0.0,
+        float(bv_map.shape[1] * spacing[2] * 1000),  # lateral
+        float(bv_map.shape[0] * spacing[0] * 1000),  # bscans
+        0.0,
+    )
 
     cbar_ylabel = "Thickness (µm)"
 
@@ -356,7 +347,7 @@ def _plot_bv_map(
         interpolation="nearest",
     )
 
-    if axes and spacing is not None:
+    if axes:
         ax.set_xlabel("Lateral (µm)")
         ax.set_ylabel("B-scans (µm)")
 
@@ -364,8 +355,7 @@ def _plot_bv_map(
         cbar = plt.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
         cbar.ax.set_ylabel(cbar_ylabel, rotation=270, labelpad=15)
 
-    if scalebar and spacing is not None:
-        assert extent is not None, "Extent must be calculated for scalebar."
+    if scalebar:
         _create_horizontal_scale_bar(extent, ax)
 
     return fig
@@ -429,14 +419,14 @@ def _calc_metrics(
         raise ValueError("Input image not binary.")
 
     Hmap = _calc_height_map(
-        binary,
-        substratum,
-        spacing[1],
+        binary=binary,
+        axial_spacing=spacing[1],
+        substratum=substratum,
     )
     BVmap = _calc_bv_map(
-        binary,
-        substratum,
-        spacing,
+        binary=binary,
+        spacing=spacing,
+        substratum=substratum,
     )
 
     if roi_corner_points is not None:
