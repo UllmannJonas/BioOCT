@@ -21,27 +21,6 @@ if TYPE_CHECKING:
 
 
 @magic_factory(
-    call_button="Set Spacing",
-    spacing_bscans={"label": "B-Scan Spacing [Y]", "widget_type": "LineEdit"},
-    spacing_axial={"label": "Axial Spacing [Z]", "widget_type": "LineEdit"},
-    spacing_lateral={"label": "Lateral Spacing [X]", "widget_type": "LineEdit"},
-)
-def set_spacing_widget(
-    layer: "napari.layers.Layer",
-    spacing_bscans: str,
-    spacing_axial: str,
-    spacing_lateral: str,
-):
-    layer.metadata["spacing"] = (
-        float(spacing_bscans),
-        float(spacing_axial),
-        float(spacing_lateral),
-    )
-    layer.scale = np.asarray(layer.metadata["spacing"])
-    layer.refresh()
-
-
-@magic_factory(
     call_button="Print Metadata",
     result_widget=True,
 )

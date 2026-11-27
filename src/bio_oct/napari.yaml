@@ -28,7 +28,7 @@ contributions:
   # Recording Panel
   - id: bio_oct.pipeline_manager
     title: Pipeline Manager
-    python_name: bio_oct.pipeline_manager.panel:PipelineManager
+    python_name: bio_oct._pipeline_manager.panel:PipelineManager
   # Median Filter
   - id: bio_oct.median_filter
     title: Median Filter
@@ -97,15 +97,16 @@ contributions:
   - id: bio_oct.calculate_metrics
     title: Calculate Metrics
     python_name: bio_oct._widgets:calculate_metrics_widget
+  # Set layer spacing
+  - id: bio_oct.set_spacing
+    title: Set Spacing
+    python_name: bio_oct._widgets:set_spacing_widget
 
   #*============== DEV WIDGET ITEMS
   # dev widgets
   - id: bio_oct.print_metadata
     title: "dev: print_metadata"
     python_name: bio_oct._widgets:print_metadata
-  - id: bio_oct.set_spacing
-    title: "dev: set_spacing"
-    python_name: bio_oct._widgets:set_spacing_widget
   - id: bio_oct.expand_coords
     title: "dev: expand_coords"
     python_name: bio_oct._widgets:expand_coords
@@ -166,11 +167,11 @@ contributions:
     display_name: Create BioVol Map
   - command: bio_oct.calculate_metrics
     display_name: Calculate Metrics
+  - command: bio_oct.set_spacing
+    display_name: Set Spacing
 
   # dev widgets
   - command: bio_oct.print_metadata
     display_name: "dev: print_metadata"
-  - command: bio_oct.set_spacing
-    display_name: "dev: set_spacing"
   - command: bio_oct.expand_coords
     display_name: "dev: expand_coords"
